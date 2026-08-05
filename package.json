@@ -3,13 +3,13 @@
   "version": "0.0.0",
   "description": "A vanilla executable institution baseline powered by Eve, Nuxt 4, and Better Auth",
   "license": "MIT",
-  "author": "Eve Institution Template",
+  "author": "danvoulez",
   "repository": {
     "type": "git",
-    "url": "https://github.com/vercel-labs/personal-agent-template"
+    "url": "https://github.com/danvoulez/vanilla-institution"
   },
   "bugs": {
-    "url": "https://github.com/vercel-labs/personal-agent-template/issues"
+    "url": "https://github.com/danvoulez/vanilla-institution/issues"
   },
   "engines": {
     "node": ">=24"

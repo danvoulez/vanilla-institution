@@ -166,6 +166,10 @@ See [AGENTS.md](./AGENTS.md) for notes aimed at AI coding assistants.
 - [Drizzle ORM](https://orm.drizzle.team) — Type-safe database queries
 - [Vercel Connect](https://vercel.com/docs/connect) — Linear and Slack integrations
 
+## Credits
+
+Derived from [vercel-labs/personal-agent-template](https://github.com/vercel-labs/personal-agent-template) (MIT), which this project reinterprets: the same stack, rebuilt around an executable institution rather than a personal agent. The original copyright notice is retained in [LICENSE](./LICENSE).
+
 ## License
 
 [MIT](./LICENSE)
