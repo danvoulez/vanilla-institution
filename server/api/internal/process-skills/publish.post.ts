@@ -1,30 +1,21 @@
 import { requireInternalRequest } from "~~/server/utils/internal-api";
 import { validateProcessSkill } from "~~/server/utils/process-skill-validator";
-import { createSkillSnapshot, parseProcessSkill } from "~~/server/utils/process-skill-parser";
+import {
+  SKILL_ID_RE,
+  createSkillSnapshot,
+  parseProcessSkill,
+  resolveSkillDir,
+} from "~~/server/utils/process-skill-parser";
 import { z } from "zod";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
-import { existsSync } from "node:fs";
 
 const bodySchema = z.object({
   skillMarkdown: z.string().min(50),
   processYaml: z.string().min(50),
-  skillId: z.string().min(1).regex(/^[a-z0-9-]+$/, "Skill ID must be lowercase kebab-case"),
+  skillId: z.string().trim().regex(SKILL_ID_RE, "Skill ID must be lowercase kebab-case"),
   overwrite: z.boolean().default(false),
 });
-
-function resolveSkillsDir(): string {
-  const cwd = process.cwd();
-  const candidates = [
-    join(cwd, "agent", "skills"),
-    join(cwd, "..", "agent", "skills"),
-    join(cwd, "..", "..", "agent", "skills"),
-  ];
-  for (const c of candidates) {
-    if (existsSync(c)) return c;
-  }
-  return join(cwd, "agent", "skills");
-}
 
 export default defineEventHandler(async (event) => {
   requireInternalRequest(event);
@@ -36,7 +27,7 @@ export default defineEventHandler(async (event) => {
     skill = parseProcessSkill(body.skillMarkdown, body.processYaml);
   }
   catch (e) {
-    return createError({
+    throw createError({
       statusCode: 400,
       statusMessage: `Parse error: ${e instanceof Error ? e.message : String(e)}`,
     });
@@ -44,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
   // Rule 3: ID must match skillId
   if (skill.frontmatter.institution.id !== body.skillId) {
-    return createError({
+    throw createError({
       statusCode: 400,
       statusMessage: `institution.id "${skill.frontmatter.institution.id}" does not match skillId "${body.skillId}"`,
     });
@@ -54,15 +45,14 @@ export default defineEventHandler(async (event) => {
   const snapshot = createSkillSnapshot(body.skillMarkdown, body.processYaml);
   const report = validateProcessSkill(snapshot);
   if (!report.valid) {
-    return createError({
+    throw createError({
       statusCode: 400,
       statusMessage: "Skill validation failed",
       data: { errors: report.errors, warnings: report.warnings },
     });
   }
 
-  const SKILLS_DIR = resolveSkillsDir();
-  const skillDir = join(SKILLS_DIR, body.skillId);
+  const skillDir = resolveSkillDir(body.skillId);
   const skillPath = join(skillDir, "SKILL.md");
   const yamlPath = join(skillDir, "process.yaml");
 
@@ -77,16 +67,33 @@ export default defineEventHandler(async (event) => {
   }
 
   if (exists && !body.overwrite) {
-    return createError({
+    throw createError({
       statusCode: 409,
       statusMessage: `Skill "${body.skillId}" already exists. Set overwrite: true to replace.`,
     });
   }
 
-  // Write both files
-  await fs.mkdir(skillDir, { recursive: true });
-  await fs.writeFile(skillPath, body.skillMarkdown, "utf-8");
-  await fs.writeFile(yamlPath, body.processYaml, "utf-8");
+  // Write both files. Publishing writes to the repository working tree, which is
+  // only possible where that tree is writable — a serverless deployment has a
+  // read-only filesystem, so surface that as an explicit answer instead of a
+  // generic 500.
+  try {
+    await fs.mkdir(skillDir, { recursive: true });
+    await fs.writeFile(skillPath, body.skillMarkdown, "utf-8");
+    await fs.writeFile(yamlPath, body.processYaml, "utf-8");
+  }
+  catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "EROFS" || code === "EACCES" || code === "EPERM") {
+      throw createError({
+        statusCode: 501,
+        statusMessage:
+          "Publishing writes Skill files to the repository, which is not possible on a read-only "
+          + "deployment filesystem. Run this against a local checkout and commit the result.",
+      });
+    }
+    throw e;
+  }
 
   return {
     published: true,

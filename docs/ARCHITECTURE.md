@@ -143,24 +143,39 @@ Eve durably records an event
 
 Hooks are observe-only with respect to the model — they cannot inject instructions. Their role is to make process movement independent of LLM memory.
 
+### Session correlation
+
+A hook knows the session an event came from; it does not know a process id. The reducer resolves one from the other:
+
+1. `processes.root_session_id` — set when `open_process` is called with the session id.
+2. `employee_runs.child_session_id` — recorded on `subagent.called`, so events from a delegated turn resolve back to the parent process.
+
+This is why the session id has to reach the model. [`agent/instructions.ts`](../agent/instructions.ts) injects it as a **Session context** block at `session.started`, and the model passes it to `open_process` and `submit_process_event`. A process opened without a session id still works for direct tool calls, but hook-driven events from that conversation resolve to no process and are recorded and ignored.
+
+Ordinary chat that never opens a process also resolves to no process. That is the expected outcome, not an error.
+
 ### Reducer
 
 [`server/utils/process-reducer.ts`](../server/utils/process-reducer.ts) is the deterministic core:
 
-1. Derives a composite event key (`sessionId:eventType:eventName:callId|turnId:sequence|stepIndex`)
-2. Checks the `process_events` deduplication table — if already ingested, returns `duplicate`
-3. If the process has a pinned Skill (typed process), loads the Skill contract from the snapshot
-4. If the event has an `eventName`, validates it against the current state's `accepts` list
-5. If accepted, applies the declared `transition` and moves the process to the target state
-6. If the target state is terminal, marks the process as `completed` or `cancelled`
-7. For exploratory processes (no pinned Skill), falls back to event-type-based act admission
-8. Admits the appropriate institutional act via `admitAct`
+1. Resolves the process — by explicit `processId`, otherwise by session correlation
+2. Derives a composite event key (`processId:eventType:eventName:callId:turnId:sequence:stepIndex`)
+3. Claims the event by inserting into `process_events`; a losing insert returns `duplicate`
+4. If the process has a pinned Skill (typed process), loads the Skill contract from the snapshot
+5. If the event has an `eventName`, validates it against the current state's `accepts` list
+6. If accepted, applies the declared `transition` and moves the process to the target state
+7. If the target state is terminal, closes the process with the state's declared `disposition`
+8. Projects the target state's `card:` block, when it declares one
+9. For exploratory processes (no pinned Skill), falls back to event-type-based act admission
+10. Admits the appropriate institutional act via `admitAct`
 
-The reducer is idempotent. The composite key plus the dedup table ensures exactly-once semantics even if hooks fire multiple times.
+The reducer is idempotent. The claim is released if the work behind it throws, so a failed event is retried rather than silently lost.
 
 ### Deduplication table
 
-`process_events` stores one row per ingested event, keyed by `(sessionId, eventKey)`. This prevents duplicate acts from hook retries, Eve retries, or correlated parent/child event copies.
+`process_events` stores one row per ingested event under a **unique** index on `(session_id, event_key)`. The reducer claims an event by inserting there, so a duplicate delivery loses the race at the database rather than in a check-then-insert window.
+
+The event key includes the process id and the turn/sequence coordinates. Both matter: the same event name is legitimately submitted against many processes, and a state machine revisits states — `review.rejected → execution → work.submitted → review.rejected` is a normal path, and a key that ignored occurrence would swallow every submission after the first.
 
 ## Process Skill Contract v1
 
@@ -220,6 +235,7 @@ states:
     transitions:
       <event-name>: <target-state-id>
     terminal: false | true
+    disposition: completed | cancelled | failed   # terminal states only
 
 subprocesses: []
 
@@ -241,8 +257,10 @@ extensions: {}
 1. **Typed process opened** — the process pins the Skill: `skillRef`, `skillVersion`, `skillHash`, `skillSnapshot`, and `currentState` (set to `initial_state`) are stored on the process record.
 2. **LLM proposes events** — via `submit_process_event` tool, the LLM submits an event name (e.g., `request.clarified`, `work.submitted`, `review.accepted`).
 3. **Reducer validates** — loads the pinned Skill snapshot, checks the current state's `accepts` list. If the event is accepted, applies the declared transition.
-4. **State advances** — the process moves to the target state. If terminal, the process closes automatically.
+4. **State advances** — the process moves to the target state, and the state's `card:` block is projected as a card. If terminal, the process closes with the state's `disposition`.
 5. **Rejected events** — if the event is not accepted in the current state, the reducer records an `event_rejected` act and the state does not change.
+
+`disposition` says how a terminal state closes the process. Omit it and the reducer infers from the state id (`cancelled`/`aborted`/`abandoned` → cancelled, `failed` → failed, anything else → completed), so a terminal state named something else should declare it rather than rely on the guess.
 
 ### Validation (18 rules)
 
@@ -260,7 +278,7 @@ extensions: {}
 10. All transitions point to existing states
 11. All owners point to existing roles (terminal states may omit owner)
 12. All state capabilities are declared
-13. Every non-terminal state has at least one exit
+13. Every non-terminal state declares at least one transition, and every declared transition is also accepted (a transition the state does not accept can never fire; an accepted event with no transition warns, since it records without advancing)
 14. Every terminal state appears in `completion.terminal_states`
 15. Subprocesses reference published skills
 16. Output compatible with completion
@@ -270,6 +288,8 @@ extensions: {}
 ### Creation and editing by chat
 
 The LLM proposes the complete `SKILL.md` and `process.yaml` via `propose_process_skill`. The human reviews and confirms. The system validates and publishes via `publish_process_skill`. Published Skills are activated on the next Eve build/deploy — the filesystem remains the source of truth.
+
+**Publishing needs a writable checkout.** `publish_process_skill` writes into `agent/skills/`, which only works where the repository working tree is writable. A serverless deployment has a read-only filesystem, so the route answers `501` there rather than failing opaquely. Run publishing against a local checkout and commit the result, or replace the filesystem write with a store your deployment can write to.
 
 ### Example: generic-request
 
@@ -337,6 +357,20 @@ Validated in [`server/utils/internal-api.ts`](../server/utils/internal-api.ts).
 | `POST /api/internal/process-events` | Ingest a durable Eve event (hook-driven process movement) |
 
 Agent-side clients live in `agent/lib/*-internal.ts`.
+
+## Authorization
+
+Two trust boundaries, and they are not the same.
+
+**Public routes (`/api/*`)** authenticate the browser session and then authorize the target. A process id is not a capability: every public write that names a `processId` or `cardId` resolves ownership first — `assertProcessOwnedBy` for processes, `getCardForUser` for cards. This covers `POST /api/process-acts`, `POST /api/cards`, `PATCH /api/cards/[id]`, `POST /api/processes/checkpoint`, and `POST /api/skill-candidates`. Without those checks any signed-in user could append to another user's act history, which is exactly the record the institution treats as canonical.
+
+**Internal routes (`/api/internal/*`)** are authorized by the shared `INTERNAL_API_SECRET` and trust their caller — the Eve service — completely. Note what that means: tools such as `open_process` and `query_process` take `userId` as a *model-supplied argument*, because Eve tool executors receive only their own arguments, with no session handle. The instructions inject the authenticated user id and tell the model to use it, but a sufficiently adversarial prompt could name a different one. Treat `INTERNAL_API_SECRET` as a full-trust credential and do not expose internal routes publicly. Deployments handling more than one tenant should carry the principal into the tool layer rather than relying on the model to quote it back.
+
+## Act integrity
+
+`process_acts` is append-only and hash-chained. Each act's hash covers the previous hash plus the act's id, process, type, actor, actor role, and payload — not the payload alone, so an act's type or actor cannot be rewritten without breaking the chain. The chain is read back in the same `(admitted_at, id)` order it is written in; `admitted_at` alone is a millisecond timestamp and would tie.
+
+Chained hashes are tamper-*evident*, not tamper-proof: anything with write access to the database can rewrite the chain wholesale. The chain detects edits, it does not prevent them.
 
 ## Database
 

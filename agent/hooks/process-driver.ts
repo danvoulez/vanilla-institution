@@ -1,3 +1,16 @@
+/**
+ * Process driver.
+ *
+ * Forwards durable Eve events to the deterministic reducer so a process advances
+ * whether or not the model remembers to advance it.
+ *
+ * Hooks never know a process id — they only know the session an event came from.
+ * The reducer correlates a session to a process via `processes.root_session_id`
+ * (set when `open_process` is called with the session id) and, for delegated
+ * turns, via `employee_runs.child_session_id`. An event that resolves to no
+ * process is recorded and ignored, which is the expected outcome for ordinary
+ * chat that has not opened a process.
+ */
 import { defineHook } from "eve/hooks";
 import type { HookContext } from "eve/hooks";
 import { appOrigin, internalHeaders } from "../lib/internal-api.js";
@@ -29,15 +42,22 @@ async function ingest(payload: EventPayload): Promise<void> {
   }
 
   try {
-    await fetch(`${appOrigin()}/api/internal/process-events`, {
+    const response = await fetch(`${appOrigin()}/api/internal/process-events`, {
       method: "POST",
       headers: internalHeaders(),
       body: JSON.stringify(payload),
     });
+
+    if (!response.ok) {
+      console.error(
+        `[process-driver] ${payload.eventType} rejected: ${response.status} ${await response.text().catch(() => "")}`,
+      );
+    }
   }
-  catch {
-    // Hook failures can fail the Eve turn. Log and swallow — the reducer is idempotent
-    // and will catch up on the next event if this one is missed.
+  catch (error) {
+    // Throwing here would fail the Eve turn. Log and swallow — a missed event
+    // costs one act, not the turn the person is waiting on.
+    console.error(`[process-driver] ${payload.eventType} ingest failed`, error);
   }
 }
 
@@ -94,6 +114,7 @@ export default defineHook({
         sequence?: number;
         stepIndex?: number;
         status?: string;
+        toolName?: string;
         turnId?: string;
         error?: { code?: string; message?: string };
       };
@@ -103,6 +124,7 @@ export default defineHook({
         sequence: data.sequence,
         stepIndex: data.stepIndex,
         status: data.status,
+        toolName: data.toolName,
         turnId: data.turnId,
         error: data.error,
         userId: userIdFromContext(ctx),
@@ -130,15 +152,20 @@ export default defineHook({
     "subagent.completed": (event, ctx) => {
       const data = event.data as {
         callId?: string;
+        childSessionId?: string;
         output?: string;
+        name?: string;
         subagentName?: string;
+        turnId?: string;
       };
       return ingest({
         sessionId: ctx.session.id,
         eventType: "subagent.completed",
         callId: data.callId,
+        childSessionId: data.childSessionId,
         output: data.output,
-        subagentName: data.subagentName,
+        subagentName: data.subagentName ?? data.name,
+        turnId: data.turnId,
         userId: userIdFromContext(ctx),
         raw: event,
       });

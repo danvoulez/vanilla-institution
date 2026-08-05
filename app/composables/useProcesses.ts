@@ -2,7 +2,6 @@ import type { ProcessSummary, ProcessRecord } from "~~/shared/types/process";
 import type { Card as CardType } from "~~/shared/types/card";
 import type { ProcessAct as ActType } from "~~/shared/types/process-act";
 import type { EmployeeRun as RunType } from "~~/shared/types/employee-run";
-import type { ProcessAct, Card, EmployeeRun } from "~~/shared/types/process";
 
 export function useProcesses() {
   const processes = ref<ProcessSummary[]>([]);

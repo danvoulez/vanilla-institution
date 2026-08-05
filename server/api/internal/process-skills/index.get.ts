@@ -1,54 +1,50 @@
 import { requireInternalRequest } from "~~/server/utils/internal-api";
-import { readProcessSkill, createSkillSnapshot } from "~~/server/utils/process-skill-parser";
-import { promises as fs } from "node:fs";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import {
+  SKILL_ID_RE,
+  createSkillSnapshot,
+  parseProcessSkill,
+  readProcessSkillFiles,
+  resolveSkillDir,
+} from "~~/server/utils/process-skill-parser";
 import { z } from "zod";
 
 const querySchema = z.object({
-  skillId: z.string().min(1),
+  // A skill id is a directory name — constrain it so it cannot walk out of the
+  // skills directory.
+  skillId: z.string().trim().regex(SKILL_ID_RE, "Skill id must be lowercase kebab-case"),
 });
-
-function resolveSkillsDir(): string {
-  const cwd = process.cwd();
-  const candidates = [
-    join(cwd, "agent", "skills"),
-    join(cwd, "..", "agent", "skills"),
-    join(cwd, "..", "..", "agent", "skills"),
-  ];
-  for (const c of candidates) {
-    if (existsSync(c)) return c;
-  }
-  return join(cwd, "agent", "skills");
-}
 
 export default defineEventHandler(async (event) => {
   requireInternalRequest(event);
   const query = await getValidatedQuery(event, querySchema.parse);
 
-  const SKILLS_DIR = resolveSkillsDir();
-  const skillDir = join(SKILLS_DIR, query.skillId);
-
-  let skill;
+  let files;
   try {
-    skill = await readProcessSkill(query.skillId);
+    files = await readProcessSkillFiles(resolveSkillDir(query.skillId));
   }
   catch {
-    return createError({
+    throw createError({
       statusCode: 404,
       statusMessage: `Skill "${query.skillId}" not found or missing process.yaml`,
     });
   }
 
-  // Read raw files for the response
-  const skillMarkdown = await fs.readFile(join(skillDir, "SKILL.md"), "utf-8");
-  const processYaml = await fs.readFile(join(skillDir, "process.yaml"), "utf-8");
+  let skill;
+  try {
+    skill = parseProcessSkill(files.skillMarkdown, files.processYaml);
+  }
+  catch (e) {
+    throw createError({
+      statusCode: 422,
+      statusMessage: `Skill "${query.skillId}" is not a valid process skill: ${e instanceof Error ? e.message : String(e)}`,
+    });
+  }
 
   return {
     skillId: query.skillId,
-    skillMarkdown,
-    processYaml,
-    snapshot: createSkillSnapshot(skillMarkdown, processYaml),
+    skillMarkdown: files.skillMarkdown,
+    processYaml: files.processYaml,
+    snapshot: createSkillSnapshot(files.skillMarkdown, files.processYaml),
     hash: skill.hash,
     frontmatter: skill.frontmatter,
     body: skill.body,

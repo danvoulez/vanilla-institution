@@ -21,6 +21,7 @@ export const checkpointBodySchema = z.object({
   responsibleId: z.string().trim().min(1),
   role: z.string().trim().min(1),
   decision: z.enum(["submitted", "accepted", "returned", "rejected", "escalated"]),
+  actorType: z.enum(["human", "employee", "institution", "system"]).optional(),
   inputDigest: z.string().trim().optional(),
   outputDigest: z.string().trim().optional(),
   nextResponsibleId: z.string().trim().optional(),

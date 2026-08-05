@@ -33,6 +33,15 @@ export async function listCardsForProcess(processId: string): Promise<Card[]> {
   return rows.map(rowToCard);
 }
 
+export async function getCardById(cardId: string): Promise<Card | undefined> {
+  const [row] = await db.select()
+    .from(schema.cards)
+    .where(eq(schema.cards.id, cardId))
+    .limit(1);
+
+  return row ? rowToCard(row) : undefined;
+}
+
 export async function getCardForUser(userId: string, cardId: string): Promise<Card | undefined> {
   const [row] = await db.select({
     card: schema.cards,
@@ -60,6 +69,7 @@ export async function createCard(input: CardCreateInput): Promise<Card> {
     responsibleId: input.responsibleId ?? null,
     responsibleRole: input.responsibleRole ?? null,
     skillRef: input.skillRef ?? null,
+    latestActId: input.latestActId ?? null,
     nextAction: input.nextAction ?? null,
     projection: input.projection ?? null,
   });

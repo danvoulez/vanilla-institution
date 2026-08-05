@@ -15,7 +15,7 @@ export default defineTool({
       "The event name — must be one of the current state's accepted events in the pinned Skill. " +
       "Examples: request.clarified, work.submitted, review.accepted, review.rejected, process.cancelled",
     ),
-    sessionId: z.string().optional().describe("The Eve session id, if available"),
+    sessionId: z.string().optional().describe("The Eve session id from your session context"),
   }),
   async execute({ processId, eventName, sessionId }) {
     const result = await emitProcessEventRemote(processId, eventName, sessionId);
@@ -24,7 +24,16 @@ export default defineTool({
       return {
         accepted: false,
         action: result.action,
-        message: `Event "${eventName}" was rejected — not accepted in the current state.`,
+        message: `Event "${eventName}" was rejected — not accepted in the current state. `
+          + "Query the process to see which state it is in and which events that state accepts.",
+      };
+    }
+
+    if (result.action === "no_process") {
+      return {
+        accepted: false,
+        action: result.action,
+        message: `No process found for id "${processId}".`,
       };
     }
 

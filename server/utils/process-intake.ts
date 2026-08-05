@@ -66,6 +66,43 @@ export async function getProcessForUser(userId: string, id: string): Promise<Pro
   return row ? rowToRecord(row) : undefined;
 }
 
+/**
+ * Throw unless `userId` owns `processId`. Every write that takes a caller-supplied
+ * process id must go through this — a process id is a bearer reference otherwise.
+ */
+export async function assertProcessOwnedBy(userId: string, processId: string): Promise<ProcessRecord> {
+  const process = await getProcessForUser(userId, processId);
+  if (!process) {
+    throw createError({ statusCode: 404, statusMessage: "Process not found" });
+  }
+  return process;
+}
+
+/**
+ * Resolve the process an Eve session is working on. The process driver receives
+ * events carrying only a session id, so this is what correlates a durable Eve
+ * event back to the process it belongs to.
+ */
+export async function findProcessBySessionId(sessionId: string): Promise<ProcessRecord | undefined> {
+  const [row] = await db.select()
+    .from(schema.processes)
+    .where(eq(schema.processes.rootSessionId, sessionId))
+    .orderBy(desc(schema.processes.openedAt))
+    .limit(1);
+
+  if (row) return rowToRecord(row);
+
+  // Subagent events arrive on a child session id. Employee runs record the
+  // child session, so a delegated turn still resolves to its parent process.
+  const [run] = await db.select({ processId: schema.employeeRuns.processId })
+    .from(schema.employeeRuns)
+    .where(eq(schema.employeeRuns.childSessionId, sessionId))
+    .orderBy(desc(schema.employeeRuns.createdAt))
+    .limit(1);
+
+  return run ? getProcessById(run.processId) : undefined;
+}
+
 export async function getProcessById(id: string): Promise<ProcessRecord | undefined> {
   const [row] = await db.select()
     .from(schema.processes)

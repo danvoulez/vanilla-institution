@@ -5,7 +5,6 @@ import { z } from "zod";
 const bodySchema = z.object({
   sessionId: z.string().min(1),
   eventType: z.string().min(1),
-  eventKey: z.string().optional(),
   turnId: z.string().optional(),
   sequence: z.number().optional(),
   stepIndex: z.number().optional(),
@@ -33,10 +32,8 @@ export default defineEventHandler(async (event) => {
 
   const ingestedEvent: IngestedEvent = {
     ...body,
-    eventKey: body.eventKey ?? "",
     raw: body.raw ?? body,
   };
 
-  const result = await reduceEvent(ingestedEvent);
-  return result;
+  return reduceEvent(ingestedEvent);
 });

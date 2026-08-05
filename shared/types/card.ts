@@ -20,10 +20,11 @@ export interface CardCreateInput {
   processId: string;
   title: string;
   kind: string;
-  responsibleId?: string;
-  responsibleRole?: string;
-  skillRef?: string;
-  nextAction?: string;
+  responsibleId?: string | null;
+  responsibleRole?: string | null;
+  skillRef?: string | null;
+  latestActId?: string | null;
+  nextAction?: string | null;
   projection?: unknown;
 }
 
