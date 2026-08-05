@@ -140,19 +140,35 @@ coherence delegated to a human remembering to mirror a directory into a
 TypeScript array. Only `agent/connections/linear.ts` exists; GitHub is a
 `defineDynamic` in `agent/tools/github.ts` and is not a connection at all.
 
-### Known architectural defect
+### Deployment topology
+
+`eve/nuxt` is a Nuxt module (`nuxt.config.ts`), so the runtime is hosted by the
+same Nitro server as the app. **One deployment, not two.** `/eve/v1/info` and
+`/api/*` are served by the same process.
+
+This matters for reading everything above: the boundary between the two
+vocabularies is real and worth respecting, but it is not currently a network
+boundary.
+
+### Latent architectural defect
 
 `getSkillsDir()` in
 [`server/utils/process-skill-parser.ts`](../server/utils/process-skill-parser.ts)
 resolves the Skill snapshot by probing `cwd/agent/skills`, `../agent/skills`,
-`../../agent/skills`. Its own comment states the reason: *"The Nuxt server and
-the Eve service can run from different working directories."* In a split
-deployment the probe finds nothing and falls back to a path that does not exist.
+`../../agent/skills`. Its own comment gives the reason: *"The Nuxt server and
+the Eve service can run from different working directories."*
 
-The pinning it serves is correct — processes store `skillRef`, `skillVersion`,
+**This is not broken today.** Under the single-deployment topology above, the
+first candidate resolves and the fallback never fires. The comment is
+anticipatory rather than descriptive, and the defect is latent: it activates the
+day the runtime becomes its own deployment, at which point the probe finds
+nothing and falls back to a path that does not exist — with live processes
+pinned to snapshots the other side can no longer read.
+
+The pinning it serves is correct: processes store `skillRef`, `skillVersion`,
 `skillHash`, `skillSnapshot`, and the reducer reads the snapshot rather than the
-current file. The **origin** of the snapshot is what is wrong: no service should
-depend on another service's private filesystem to know a definition.
+current file. Only the **origin** of the snapshot is wrong, and only once the
+services split. Fixing it before that is cheap; fixing it after is a migration.
 
 ### Contract not executed
 
