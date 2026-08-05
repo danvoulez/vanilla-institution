@@ -43,6 +43,11 @@ vanilla-institution-template/
 
 ## Documentation
 
+Read the first two before proposing architecture. Most wrong turns here come
+from not knowing what the Eve runtime already does.
+
+- [From Eve to Institution](docs/FROM-EVE-TO-INSTITUTION.md) — what this is and why; the reinterpretation, and the rule that nothing the runtime already knows gets redeclared
+- [Current state](docs/CURRENT-STATE.md) — what is verified to exist, taken against the installed runtime rather than published docs
 - [Architecture](docs/ARCHITECTURE.md) — System design, request flows, internal API
 - [Environment](docs/ENVIRONMENT.md) — Environment variables
 - [Customization](docs/CUSTOMIZATION.md) — Rename institution, add tools, integrations

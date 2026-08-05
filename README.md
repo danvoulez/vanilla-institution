@@ -15,6 +15,10 @@ This template implements the **Eve Institution Trilogy** pattern:
 
 > The AI proposes. The person judges. The institution admits. The process proves.
 
+For why an agent runtime can be read as a company at all — and the rule that
+keeps the two from drifting apart — see
+[From Eve to Institution](./docs/FROM-EVE-TO-INSTITUTION.md).
+
 ## Features
 
 ### Web Chat — Institutional Interface
