@@ -11,10 +11,23 @@ import {
 
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
 
+/**
+ * A Skill id is also a directory name. Constrain it to lowercase kebab-case so
+ * it can never escape the skills directory via `..` or an absolute path.
+ */
+export const SKILL_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function assertSafeSkillId(skillId: string): string {
+  if (!SKILL_ID_RE.test(skillId)) {
+    throw new Error(`Invalid skill id "${skillId}" — must be lowercase kebab-case`);
+  }
+  return skillId;
+}
+
 export function parseFrontmatter(raw: string): { yaml: string; body: string } | null {
   const match = raw.match(FRONTMATTER_RE);
   if (!match) return null;
-  return { yaml: match[1], body: match[2] };
+  return { yaml: match[1] ?? "", body: match[2] ?? "" };
 }
 
 export interface ProcessSkillFiles {
@@ -51,6 +64,10 @@ export function parseProcessSkill(skillMarkdown: string, processYaml: string): P
     description: skillYamlData.description as string,
     institution: instData,
   };
+
+  if (typeof skillYamlData.description !== "string" || skillYamlData.description.trim() === "") {
+    throw new Error("SKILL.md frontmatter must declare a non-empty `description`");
+  }
 
   const frontmatter = processSkillFrontmatterSchema.parse(combined);
   const hash = createHash("sha256")
@@ -118,35 +135,39 @@ export function createSkillSnapshot(skillMarkdown: string, processYaml: string):
   return `${skillMarkdown}\n---PROCESS-YAML---\n${processYaml}`;
 }
 
-// Resolve the project root by looking for agent/skills/ directory
-function resolveProjectRoot(): string {
+// Resolve agent/skills/ relative to the process cwd. The Nuxt server and the Eve
+// service can run from different working directories, so probe a few levels up.
+let cachedSkillsDir: string | null = null;
+export function getSkillsDir(): string {
+  if (cachedSkillsDir) return cachedSkillsDir;
   const cwd = process.cwd();
   const candidates = [
     join(cwd, "agent", "skills"),
     join(cwd, "..", "agent", "skills"),
     join(cwd, "..", "..", "agent", "skills"),
   ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      return candidate.replace("/agent/skills", "");
-    }
-  }
-  return cwd;
+  cachedSkillsDir = candidates.find(candidate => existsSync(candidate))
+    ?? join(cwd, "agent", "skills");
+  return cachedSkillsDir;
 }
 
-let cachedSkillsDir: string | null = null;
-function getSkillsDir(): string {
-  if (cachedSkillsDir) return cachedSkillsDir;
-  const root = resolveProjectRoot();
-  cachedSkillsDir = join(root, "agent", "skills");
-  return cachedSkillsDir;
+/**
+ * Resolve the directory for a Skill id, rejecting anything that would escape the
+ * skills root.
+ */
+export function resolveSkillDir(skillId: string): string {
+  assertSafeSkillId(skillId);
+  const skillsDir = resolve(getSkillsDir());
+  const skillDir = resolve(join(skillsDir, skillId));
+  if (skillDir !== join(skillsDir, skillId)) {
+    throw new Error(`Invalid skill id "${skillId}"`);
+  }
+  return skillDir;
 }
 
 // Read a skill from the filesystem by skillId
 export async function readProcessSkill(skillId: string): Promise<ParsedProcessSkill> {
-  const skillsDir = getSkillsDir();
-  const skillDir = join(skillsDir, skillId);
-  const files = await readProcessSkillFiles(skillDir);
+  const files = await readProcessSkillFiles(resolveSkillDir(skillId));
   return parseProcessSkill(files.skillMarkdown, files.processYaml);
 }
 

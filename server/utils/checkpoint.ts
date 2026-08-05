@@ -1,14 +1,26 @@
-import { eq } from "drizzle-orm";
-import { db, schema } from "@nuxthub/db";
 import { admitAct } from "~~/server/utils/act-admission";
-import { updateCard } from "~~/server/utils/process-projection";
+import { getCardById, updateCard } from "~~/server/utils/process-projection";
+import type { CardPatch } from "#shared/types/card";
 import type { CheckpointCreateInput } from "#shared/types/checkpoint";
 
 export async function recordCheckpoint(input: CheckpointCreateInput) {
+  // A checkpoint updates one card inside one process. Without this the cardId
+  // would let a checkpoint on one process mutate a card belonging to another.
+  const card = await getCardById(input.cardId);
+  if (!card || card.processId !== input.processId) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: "Card not found for this process",
+    });
+  }
+
   const act = await admitAct({
     processId: input.processId,
+    // Checkpoints are recorded by whoever judged the work — a person at a human
+    // checkpoint, or the reviewer employee at a delegated one. Attributing every
+    // checkpoint to a human would misstate the record.
+    actorType: input.actorType ?? "human",
     type: "checkpoint",
-    actorType: "human",
     actorId: input.responsibleId,
     actorRole: input.role,
     payload: {
@@ -21,7 +33,7 @@ export async function recordCheckpoint(input: CheckpointCreateInput) {
     },
   });
 
-  const cardPatch: Record<string, unknown> = {
+  const cardPatch: CardPatch = {
     latestActId: act.id,
   };
 
@@ -46,7 +58,7 @@ export async function recordCheckpoint(input: CheckpointCreateInput) {
     cardPatch.responsibleRole = input.nextRole ?? null;
   }
 
-  await updateCard(input.cardId, cardPatch as Parameters<typeof updateCard>[1]);
+  await updateCard(input.cardId, cardPatch);
 
   return act;
 }

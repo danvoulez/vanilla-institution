@@ -86,7 +86,9 @@ Eve durably records an event
 
 The hook subscribes to 9 Eve stream events: `message.received`, `subagent.called`, `action.result`, `input.requested`, `subagent.completed`, `turn.failed`, `session.failed`, `session.waiting`, `session.completed`.
 
-The reducer is idempotent — a `process_events` deduplication table ensures exactly-once semantics even if hooks fire multiple times.
+Hooks know only the session an event came from, never a process id. The reducer correlates a session to a process via `processes.root_session_id` (set when `open_process` receives the session id, which `agent/instructions.ts` injects into the model's context) and via `employee_runs.child_session_id` for delegated turns. Events that resolve to no process — ordinary chat — are recorded and ignored.
+
+The reducer is idempotent: a unique index on `process_events (session_id, event_key)` makes each event's claim atomic, and the claim is released if the work behind it fails so the event is retried rather than lost.
 
 ## Process Skill Contract v1
 
@@ -103,7 +105,7 @@ The reducer reads `process.yaml` to validate events and apply transitions. The L
 Key tools:
 - `propose_process_skill` — propose complete SKILL.md + process.yaml, returns validation
 - `validate_process_skill` — validate against 18-rule contract
-- `publish_process_skill` — write to filesystem (activated on next build/deploy)
+- `publish_process_skill` — write to filesystem (needs a writable checkout; returns 501 on a read-only serverless filesystem)
 - `submit_process_event` — submit an event to the reducer for state-machine validation
 
 Example: [`agent/skills/generic-request/`](agent/skills/generic-request/) — intake → execution → review → completed.

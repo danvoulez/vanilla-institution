@@ -2,16 +2,20 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@nuxthub/db";
 import { admitAct } from "~~/server/utils/act-admission";
 import { createCard } from "~~/server/utils/process-projection";
-import { getProcessById, updateProcessById } from "~~/server/utils/process-intake";
+import { createEmployeeRun, completeEmployeeRunForSession } from "~~/server/utils/employee-runs";
+import {
+  findProcessBySessionId,
+  getProcessById,
+  updateProcessById,
+} from "~~/server/utils/process-intake";
 import { parseProcessSkillSafe } from "~~/server/utils/process-skill-parser";
 import { isEventAccepted, getTransitionTarget } from "~~/server/utils/process-skill-validator";
 import type { ParsedProcessSkill, ProcessState } from "~~/shared/schemas/process-skill";
-import type { ProcessRecord } from "~~/shared/types/process";
+import type { ProcessRecord, ProcessStatus } from "~~/shared/types/process";
 
 export interface IngestedEvent {
   sessionId: string;
   eventType: string;
-  eventKey: string;
   turnId?: string;
   sequence?: number;
   stepIndex?: number;
@@ -30,15 +34,52 @@ export interface IngestedEvent {
   raw: unknown;
 }
 
-function deriveEventKey(event: IngestedEvent): string {
-  const parts = [
-    event.sessionId,
+/**
+ * Identity of one durable Eve event, for deduplication.
+ *
+ * Every field that distinguishes two genuinely different events must appear, and
+ * empty segments must be preserved rather than dropped — collapsing them would
+ * let `a::b` and `:a:b` produce the same key. The process id is part of the
+ * identity because the same event name is legitimately submitted against many
+ * processes, and a state machine may revisit a state (rejected → reworked →
+ * resubmitted), so it also carries the turn/sequence coordinates that separate
+ * one occurrence from the next.
+ */
+function deriveEventKey(event: IngestedEvent, processId: string | null): string {
+  return [
+    processId ?? "",
     event.eventType,
     event.eventName ?? "",
-    event.callId ?? event.turnId ?? "",
-    event.sequence?.toString() ?? event.stepIndex?.toString() ?? "",
-  ].filter(Boolean);
-  return parts.join(":");
+    event.callId ?? "",
+    event.turnId ?? "",
+    event.sequence?.toString() ?? "",
+    event.stepIndex?.toString() ?? "",
+  ].join(":");
+}
+
+/**
+ * Atomically claim an event for processing. Returns false when another delivery
+ * already claimed it — the unique index on (session_id, event_key) is what makes
+ * this exactly-once rather than a racy check-then-insert.
+ */
+async function claimEvent(event: IngestedEvent, eventKey: string, processId: string | null): Promise<string | null> {
+  const id = crypto.randomUUID();
+  const inserted = await db.insert(schema.processEvents)
+    .values({
+      id,
+      sessionId: event.sessionId,
+      eventType: event.eventType,
+      eventKey,
+      processId,
+    })
+    .onConflictDoNothing()
+    .returning({ id: schema.processEvents.id });
+
+  return inserted.length > 0 ? id : null;
+}
+
+async function releaseClaim(claimId: string): Promise<void> {
+  await db.delete(schema.processEvents).where(eq(schema.processEvents.id, claimId));
 }
 
 export async function isEventIngested(sessionId: string, eventKey: string): Promise<boolean> {
@@ -50,17 +91,6 @@ export async function isEventIngested(sessionId: string, eventKey: string): Prom
     ))
     .limit(1);
   return !!existing;
-}
-
-export async function recordIngestedEvent(event: IngestedEvent, derivedKey: string, processId: string | null): Promise<void> {
-  const id = crypto.randomUUID();
-  await db.insert(schema.processEvents).values({
-    id,
-    sessionId: event.sessionId,
-    eventType: event.eventType,
-    eventKey: derivedKey,
-    processId,
-  });
 }
 
 export interface ReducerResult {
@@ -77,33 +107,63 @@ function loadPinnedSkill(process: ProcessRecord): ParsedProcessSkill | null {
   return parsed.success ? parsed.skill : null;
 }
 
-function getState(skill: ParsedProcessSkill | null, stateId: string | null): ProcessState | undefined {
+function getState(skill: ParsedProcessSkill | null, stateId: string | null | undefined): ProcessState | undefined {
   if (!skill || !stateId) return undefined;
   return skill.frontmatter.institution.states.find(s => s.id === stateId);
 }
 
+/**
+ * How a terminal state closes the process. The Skill declares this explicitly via
+ * `disposition`; the id-based fallback keeps older contracts working, but a Skill
+ * whose terminal state is named something else (`aborted`, `abandoned`) should
+ * declare it rather than rely on the guess.
+ */
+function dispositionFor(state: ProcessState): ProcessStatus {
+  if (state.disposition) return state.disposition;
+  if (/^(cancelled|canceled|abandoned|aborted)$/.test(state.id)) return "cancelled";
+  if (/^(failed|failure)$/.test(state.id)) return "failed";
+  return "completed";
+}
+
 export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> {
-  const eventKey = deriveEventKey(event);
-
-  if (await isEventIngested(event.sessionId, eventKey)) {
-    return { ingested: false, processId: event.processId ?? null, actId: null, action: "duplicate" };
-  }
-
-  const process = event.processId ? await getProcessById(event.processId) : undefined;
+  // Resolve the process before anything else: the dedup key depends on it, and
+  // the hook only knows the session the event came from.
+  const process = event.processId
+    ? await getProcessById(event.processId)
+    : await findProcessBySessionId(event.sessionId);
   const processId = process?.id ?? event.processId ?? null;
 
-  await recordIngestedEvent(event, eventKey, processId);
-
-  if (!processId) {
-    return { ingested: true, processId: null, actId: null, action: "no_process" };
+  const eventKey = deriveEventKey(event, processId);
+  const claimId = await claimEvent(event, eventKey, processId);
+  if (!claimId) {
+    return { ingested: false, processId, actId: null, action: "duplicate" };
   }
 
-  const skill = process ? loadPinnedSkill(process) : null;
-  const currentState = skill ? getState(skill, process?.currentState) : undefined;
+  try {
+    return await applyEvent(event, process, processId);
+  }
+  catch (error) {
+    // The claim is only valid if the work behind it succeeded. Releasing it lets
+    // a retry re-process the event instead of losing it permanently.
+    await releaseClaim(claimId).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function applyEvent(
+  event: IngestedEvent,
+  process: ProcessRecord | undefined,
+  processId: string | null,
+): Promise<ReducerResult> {
+  if (!processId || !process) {
+    return { ingested: true, processId, actId: null, action: "no_process" };
+  }
+
+  const skill = loadPinnedSkill(process);
+  const currentState = getState(skill, process.currentState);
 
   let actId: string | null = null;
   let action = "observed";
-  let stateTransition: { from: string; to: string } | undefined;
 
   // If process has a pinned Skill with state machine, validate process events against it
   if (skill && currentState && event.eventName) {
@@ -142,30 +202,61 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
       actId = act.id;
       action = "state_transition";
 
-      await updateProcessById(processId, { currentState: targetState });
-
-      // Check if target is terminal
       const targetStateObj = skill.frontmatter.institution.states.find(s => s.id === targetState);
+
       if (targetStateObj?.terminal) {
-        const status = targetState === "cancelled" ? "cancelled" : "completed";
-        await updateProcessById(processId, { status, closedAt: Date.now() });
+        const status = dispositionFor(targetStateObj);
+        await updateProcessById(processId, { currentState: targetState, status, closedAt: Date.now() });
         action = `process_${status}`;
       }
+      else {
+        await updateProcessById(processId, { currentState: targetState });
 
-      stateTransition = { from: currentState.id, to: targetState };
-      return { ingested: true, processId, actId, action, stateTransition };
+        // The Skill declares the card each state should present. Projecting it
+        // here is what makes `card:` in process.yaml mean something at runtime.
+        if (targetStateObj?.card) {
+          await createCard({
+            processId,
+            title: targetStateObj.card.title,
+            kind: "state",
+            responsibleRole: targetStateObj.owner ?? null,
+            skillRef: process.skillRef ?? undefined,
+            nextAction: targetStateObj.card.objective ?? null,
+            latestActId: act.id,
+          }).catch(() => undefined);
+        }
+      }
+
+      return {
+        ingested: true,
+        processId,
+        actId,
+        action,
+        stateTransition: { from: currentState.id, to: targetState },
+      };
     }
+
+    // Accepted but with no declared transition: recorded, state unchanged.
+    const act = await admitAct({
+      processId,
+      type: "event_recorded",
+      actorType: "system",
+      actorId: "reducer",
+      sourceSessionId: event.sessionId,
+      payload: { eventName: event.eventName, currentState: currentState.id },
+    });
+    return { ingested: true, processId, actId: act.id, action: "event_recorded" };
   }
 
   // Fall through to event-type-based handling (exploratory processes or raw Eve events)
   switch (event.eventType) {
     case "message.received": {
-      if (process && event.message) {
+      if (event.message) {
         const act = await admitAct({
           processId,
           type: "message_received",
           actorType: "human",
-          actorId: event.userId ?? "user",
+          actorId: event.userId ?? process.userId,
           sourceSessionId: event.sessionId,
           payload: { message: event.message, turnId: event.turnId, sequence: event.sequence },
         });
@@ -176,11 +267,13 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
     }
 
     case "subagent.called": {
+      const role = event.subagentName ?? event.toolName ?? "operator";
       const act = await admitAct({
         processId,
         type: "employee_assigned",
         actorType: "institution",
         actorId: "system",
+        actorRole: role,
         sourceSessionId: event.sessionId,
         payload: {
           callId: event.callId,
@@ -193,12 +286,23 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
       actId = act.id;
       action = "employee_assigned";
 
+      // Recording the child session is what lets later subagent events resolve
+      // back to this process — the child turn has its own session id.
+      await createEmployeeRun({
+        processId,
+        childSessionId: event.childSessionId,
+        subagentId: event.subagentName,
+        role,
+        task: `Delegated via ${event.toolName ?? "subagent"}`,
+      }, { admitAssignmentAct: false }).catch(() => undefined);
+
       await createCard({
         processId,
-        title: `Work: ${event.subagentName ?? event.toolName ?? "delegated"}`,
+        title: `Work: ${role}`,
         kind: "delegation",
-        responsibleRole: event.subagentName ?? "operator",
+        responsibleRole: role,
         nextAction: "Awaiting employee output",
+        latestActId: act.id,
       }).catch(() => undefined);
       break;
     }
@@ -211,6 +315,7 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
         actorId: "operator",
         sourceSessionId: event.sessionId,
         payload: {
+          toolName: event.toolName,
           status: event.status,
           turnId: event.turnId,
           sequence: event.sequence,
@@ -238,16 +343,18 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
       });
       actId = act.id;
       action = "waiting_for_human";
+      await updateProcessById(processId, { status: "waiting" });
       break;
     }
 
     case "subagent.completed": {
+      const role = event.subagentName ?? "operator";
       const act = await admitAct({
         processId,
         type: "employee_completed",
         actorType: "employee",
-        actorId: event.subagentName ?? "operator",
-        actorRole: event.subagentName ?? "operator",
+        actorId: role,
+        actorRole: role,
         sourceSessionId: event.sessionId,
         payload: {
           callId: event.callId,
@@ -256,6 +363,11 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
       });
       actId = act.id;
       action = "employee_completed";
+
+      await completeEmployeeRunForSession(
+        event.childSessionId ?? event.sessionId,
+        event.output ?? null,
+      ).catch(() => undefined);
       break;
     }
 
@@ -288,11 +400,12 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
       });
       actId = act.id;
       action = "session_parked";
+      await updateProcessById(processId, { status: "waiting" });
       break;
     }
 
     case "session.completed": {
-      if (process && process.status === "open") {
+      if (process.status === "open" || process.status === "waiting") {
         const act = await admitAct({
           processId,
           type: "process_closure_proposed",
@@ -311,5 +424,5 @@ export async function reduceEvent(event: IngestedEvent): Promise<ReducerResult> 
       action = "ignored";
   }
 
-  return { ingested: true, processId, actId, action, stateTransition };
+  return { ingested: true, processId, actId, action };
 }

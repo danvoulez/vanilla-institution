@@ -1,3 +1,5 @@
+import type { ActorType } from "./process-act";
+
 export type CheckpointDecision = "submitted" | "accepted" | "returned" | "rejected" | "escalated";
 
 export interface Checkpoint {
@@ -19,6 +21,8 @@ export interface CheckpointCreateInput {
   responsibleId: string;
   role: string;
   decision: CheckpointDecision;
+  /** Who judged. Defaults to "human"; a reviewer subagent records "employee". */
+  actorType?: ActorType;
   inputDigest?: string;
   outputDigest?: string;
   nextResponsibleId?: string;

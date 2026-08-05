@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db, schema } from "@nuxthub/db";
 import { admitAct } from "~~/server/utils/act-admission";
 import type {
@@ -33,7 +33,19 @@ export async function listEmployeeRunsForProcess(processId: string): Promise<Emp
   return rows.map(rowToRun);
 }
 
-export async function createEmployeeRun(input: EmployeeRunCreateInput): Promise<EmployeeRun> {
+export interface CreateEmployeeRunOptions {
+  /**
+   * Whether to admit an `employee_assigned` act. The process driver already
+   * admits one from the Eve event, so it opts out to avoid a duplicate entry in
+   * the append-only history.
+   */
+  admitAssignmentAct?: boolean;
+}
+
+export async function createEmployeeRun(
+  input: EmployeeRunCreateInput,
+  options: CreateEmployeeRunOptions = {},
+): Promise<EmployeeRun> {
   const id = crypto.randomUUID();
   await db.insert(schema.employeeRuns).values({
     id,
@@ -43,16 +55,19 @@ export async function createEmployeeRun(input: EmployeeRunCreateInput): Promise<
     role: input.role,
     responsibleId: input.responsibleId ?? null,
     task: input.task,
-    status: "pending",
+    status: "running",
   });
 
-  await admitAct({
-    processId: input.processId,
-    type: "employee_assigned",
-    actorType: "institution",
-    actorId: "system",
-    payload: { runId: id, role: input.role, task: input.task },
-  });
+  if (options.admitAssignmentAct !== false) {
+    await admitAct({
+      processId: input.processId,
+      type: "employee_assigned",
+      actorType: "institution",
+      actorId: "system",
+      actorRole: input.role,
+      payload: { runId: id, role: input.role, task: input.task },
+    });
+  }
 
   const [row] = await db.select()
     .from(schema.employeeRuns)
@@ -82,4 +97,27 @@ export async function updateEmployeeRun(runId: string, patch: EmployeeRunPatch):
     .limit(1);
 
   return row ? rowToRun(row) : undefined;
+}
+
+/**
+ * Close the run a child Eve session was executing. Used by the process driver on
+ * `subagent.completed`, where the run is known by its session rather than its id.
+ */
+export async function completeEmployeeRunForSession(
+  childSessionId: string,
+  result: string | null,
+): Promise<EmployeeRun | undefined> {
+  const [run] = await db.select({ id: schema.employeeRuns.id })
+    .from(schema.employeeRuns)
+    .where(eq(schema.employeeRuns.childSessionId, childSessionId))
+    .orderBy(desc(schema.employeeRuns.createdAt))
+    .limit(1);
+
+  if (!run) return undefined;
+
+  return updateEmployeeRun(run.id, {
+    status: "completed",
+    result,
+    completedAt: Date.now(),
+  });
 }

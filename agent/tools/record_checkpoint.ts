@@ -15,18 +15,24 @@ export default defineTool({
     role: z.string().min(1).describe("Role of the responsible (e.g. 'operator', 'reviewer')"),
     decision: z.enum(["submitted", "accepted", "returned", "rejected", "escalated"])
       .describe("The checkpoint decision"),
+    actorType: z.enum(["human", "employee", "institution", "system"]).default("employee")
+      .describe(
+        "Who judged. Use 'human' only when a person made the decision; use 'employee' when a "
+        + "reviewer subagent did.",
+      ),
     inputDigest: z.string().optional().describe("Short digest or summary of the input received"),
     outputDigest: z.string().optional().describe("Short digest or summary of the output produced"),
     nextResponsibleId: z.string().optional().describe("Identifier of the next responsible (for handoffs)"),
     nextRole: z.string().optional().describe("Role of the next responsible"),
   }),
-  async execute({ processId, cardId, responsibleId, role, decision, inputDigest, outputDigest, nextResponsibleId, nextRole }) {
+  async execute({ processId, cardId, responsibleId, role, decision, actorType, inputDigest, outputDigest, nextResponsibleId, nextRole }) {
     const { act } = await recordCheckpointRemote({
       processId,
       cardId,
       responsibleId,
       role,
       decision,
+      actorType,
       inputDigest,
       outputDigest,
       nextResponsibleId,

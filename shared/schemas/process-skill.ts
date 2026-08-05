@@ -4,7 +4,7 @@ export const PROCESS_SKILL_SCHEMA_VERSION = "process-skill/v1";
 
 export const jsonSchemaSchema = z.object({
   type: z.literal("object").optional(),
-  properties: z.record(z.unknown()).optional(),
+  properties: z.record(z.string(), z.unknown()).optional(),
   required: z.array(z.string()).optional(),
 }).passthrough();
 
@@ -36,6 +36,10 @@ export const stateSchema = z.object({
   accepts: z.array(z.string()).optional(),
   transitions: z.record(z.string(), z.string()).optional(),
   terminal: z.boolean().default(false),
+  // Disposition a terminal state maps to on the process record. Optional: when
+  // omitted the reducer infers it from the state id. Meaningless on non-terminal
+  // states.
+  disposition: z.enum(["completed", "cancelled", "failed"]).optional(),
 });
 
 export const subprocessSchema = z.object({
@@ -51,6 +55,12 @@ export const learningSchema = z.object({
   may_propose_patch: z.boolean().default(true),
   may_propose_new_skill: z.boolean().default(false),
 });
+
+export const LEARNING_DEFAULTS = {
+  review_on_completion: true,
+  may_propose_patch: true,
+  may_propose_new_skill: false,
+} as const;
 
 export const completionSchema = z.object({
   terminal_states: z.array(z.string()).min(1),
@@ -76,8 +86,8 @@ export const institutionSchema = z.object({
   states: z.array(stateSchema).min(1),
   subprocesses: z.array(subprocessSchema).default([]),
   completion: completionSchema,
-  learning: learningSchema.default({}),
-  extensions: z.record(z.unknown()).default({}),
+  learning: learningSchema.default(LEARNING_DEFAULTS),
+  extensions: z.record(z.string(), z.unknown()).default({}),
 });
 
 export const processSkillFrontmatterSchema = z.object({

@@ -1,5 +1,5 @@
 import type { ParsedProcessSkill, ProcessState } from "~~/shared/schemas/process-skill";
-import { parseProcessSkillSafe, parseProcessSkill } from "./process-skill-parser";
+import { parseProcessSkillSafe } from "./process-skill-parser";
 
 export interface ValidationReport {
   valid: boolean;
@@ -92,13 +92,33 @@ export function validateProcessSkill(raw: string): ValidationReport {
     }
   }
 
-  // Rule 13: every non-terminal state has at least one exit or explicit wait
+  // Rule 13: every non-terminal state has at least one exit.
+  // `accepts` alone is not an exit — the reducer only moves state on a declared
+  // transition, so a state with accepted events and no transitions is a dead end
+  // that records events forever without ever advancing.
   for (const state of inst.states) {
-    if (!state.terminal) {
-      const hasTransitions = state.transitions && Object.keys(state.transitions).length > 0;
-      const hasAccepts = state.accepts && state.accepts.length > 0;
-      if (!hasTransitions && !hasAccepts) {
-        errors.push(`Non-terminal state "${state.id}" has no transitions or accepts — it is a dead end`);
+    if (state.terminal) continue;
+
+    const transitions = state.transitions ?? {};
+    const transitionEvents = Object.keys(transitions);
+    if (transitionEvents.length === 0) {
+      errors.push(`Non-terminal state "${state.id}" has no transitions — it is a dead end`);
+      continue;
+    }
+
+    // An accepted event with no transition is recorded but changes nothing. That
+    // is occasionally deliberate, so warn rather than fail.
+    for (const accepted of state.accepts ?? []) {
+      if (!(accepted in transitions)) {
+        warnings.push(`State "${state.id}" accepts "${accepted}" but declares no transition for it — the event is recorded and the state does not change`);
+      }
+    }
+
+    // A transition that is not accepted can never fire: the reducer checks
+    // `accepts` before it looks up the transition.
+    for (const declared of transitionEvents) {
+      if (!(state.accepts ?? []).includes(declared)) {
+        errors.push(`State "${state.id}" declares a transition for "${declared}" but does not accept it — the transition is unreachable`);
       }
     }
   }

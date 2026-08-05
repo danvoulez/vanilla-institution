@@ -78,6 +78,7 @@ export interface CheckpointInput {
   responsibleId: string;
   role: string;
   decision: "submitted" | "accepted" | "returned" | "rejected" | "escalated";
+  actorType?: "human" | "employee" | "institution" | "system";
   inputDigest?: string;
   outputDigest?: string;
   nextResponsibleId?: string;
@@ -168,7 +169,9 @@ export async function getProcessSkillRemote(skillId: string) {
 
   return response.json() as Promise<{
     skillId: string;
-    raw: string;
+    skillMarkdown: string;
+    processYaml: string;
+    snapshot: string;
     hash: string;
     frontmatter: unknown;
     body: string;
@@ -184,6 +187,10 @@ export async function emitProcessEventRemote(processId: string, eventName: strin
       eventType: "process.event",
       eventName,
       processId,
+      // A state machine legitimately revisits a state — rejected work is reworked
+      // and resubmitted under the same event name. Without an occurrence marker
+      // the reducer's dedup would swallow every submission after the first.
+      turnId: crypto.randomUUID(),
     }),
   });
 
