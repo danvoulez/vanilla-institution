@@ -105,11 +105,11 @@ function resetForm() {
         >
           <SettingsSection
             title="Profile"
-            description="How V identifies you across web, Slack, and iMessage."
+            description="How the institution identifies you across web, Slack, and iMessage."
           >
             <SettingsRow
               label="Name"
-              description="Shown in the sidebar and used when V addresses you."
+              description="Shown in the sidebar and used when the institution addresses you."
             >
               <UInput
                 v-model="form.name"

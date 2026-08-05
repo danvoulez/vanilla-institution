@@ -1,11 +1,13 @@
-// Customize agent branding here (name, slug, tagline, avatar).
+// Configurable institution identity.
+// A concrete deployment sets its own name, slug, tagline, and avatar here.
+// The vanilla baseline ships with a neutral placeholder.
 export const agent = {
-  name: "V",
-  slug: "v",
-  tagline: "What do you need?",
+  name: "Institution",
+  slug: "institution",
+  tagline: "Executable institution baseline",
   description:
-    "Remembers your context across conversations and channels.",
+    "An executable institution powered by Eve. Opens processes, delegates work, records acts, and learns procedures.",
   avatar: {
-    icon: "i-lucide-bot",
+    icon: "i-lucide-building-2",
   },
 } as const;

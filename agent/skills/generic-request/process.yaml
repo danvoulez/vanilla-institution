@@ -1,0 +1,148 @@
+schema: process-skill/v1
+id: generic-request
+title: Generic Request
+version: 1.0.0
+status: published
+
+purpose: Resolve a bounded request and produce a reviewed result.
+
+intake:
+  schema:
+    type: object
+    properties:
+      problem:
+        type: string
+      desired_outcome:
+        type: string
+      constraints:
+        type: array
+        items:
+          type: string
+    required:
+      - problem
+      - desired_outcome
+
+output:
+  schema:
+    type: object
+    properties:
+      result:
+        type: string
+      evidence:
+        type: array
+        items:
+          type: string
+      limitations:
+        type: array
+        items:
+          type: string
+    required:
+      - result
+
+roles:
+  - id: operator
+    title: Operator
+    subagent: operator
+
+  - id: reviewer
+    title: Reviewer
+    subagent: reviewer
+
+capabilities:
+  - id: workspace.execute
+    kind: sandbox
+    approval: none
+
+  - id: records.read
+    kind: tool
+    tool: query_process
+    approval: none
+
+  - id: records.write
+    kind: tool
+    tool: admit_process_act
+    approval: none
+
+initial_state: intake
+
+states:
+  - id: intake
+    title: Clarify request
+    owner: operator
+    card:
+      title: Clarify the problem
+      objective: Produce a complete and bounded work brief.
+    accepts:
+      - request.clarified
+    transitions:
+      request.clarified: execution
+
+  - id: execution
+    title: Execute work
+    owner: operator
+    card:
+      title: Perform the work
+      objective: Produce the requested result and supporting evidence.
+    capabilities:
+      - workspace.execute
+      - records.read
+    accepts:
+      - work.submitted
+      - work.blocked
+    transitions:
+      work.submitted: review
+      work.blocked: escalation
+
+  - id: review
+    title: Review result
+    owner: reviewer
+    card:
+      title: Review the submitted work
+      objective: Accept the result or return it with specific corrections.
+    accepts:
+      - review.accepted
+      - review.rejected
+    transitions:
+      review.accepted: completed
+      review.rejected: execution
+
+  - id: escalation
+    title: Resolve blocker
+    owner: reviewer
+    card:
+      title: Resolve the blocker
+      objective: Decide whether to revise scope, obtain input, or cancel.
+    accepts:
+      - escalation.resolved
+      - process.cancelled
+    transitions:
+      escalation.resolved: execution
+      process.cancelled: cancelled
+
+  - id: completed
+    title: Completed
+    terminal: true
+
+  - id: cancelled
+    title: Cancelled
+    terminal: true
+
+subprocesses: []
+
+completion:
+  terminal_states:
+    - completed
+    - cancelled
+  required_events:
+    completed:
+      - work.submitted
+      - review.accepted
+    cancelled:
+      - process.cancelled
+
+learning:
+  review_on_completion: true
+  may_propose_patch: true
+  may_propose_new_skill: false
+
+extensions: {}

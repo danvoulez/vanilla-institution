@@ -1,9 +1,9 @@
 {
-  "name": "personal-agent-template",
+  "name": "eve-institution-template",
   "version": "0.0.0",
-  "description": "A durable personal AI assistant template built with Eve, Nuxt 4, and Better Auth",
+  "description": "A vanilla executable institution baseline powered by Eve, Nuxt 4, and Better Auth",
   "license": "MIT",
-  "author": "Hugo Richard",
+  "author": "Eve Institution Template",
   "repository": {
     "type": "git",
     "url": "https://github.com/vercel-labs/personal-agent-template"
@@ -43,6 +43,7 @@
     "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
     "eve": "^0.20.0",
+    "js-yaml": "^5.2.3",
     "maska": "^3.2.0",
     "nuxt": "^4.4.8",
     "shiki": "^4.3.1",
@@ -53,6 +54,7 @@
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.116",
     "@iconify-json/simple-icons": "^1.2.89",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "26.1.0",
     "microsandbox": "^0.6.5",
     "typescript": "^6.0.3",

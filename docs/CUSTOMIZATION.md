@@ -2,9 +2,9 @@
 
 > Back to [README](../README.md) | See also: [Environment](./ENVIRONMENT.md), [Architecture](./ARCHITECTURE.md)
 
-Personal Agent Template ships with **V** as the example persona. This guide covers how to fork and make it yours.
+The Vanilla Institution Template ships as a neutral, configurable institution. This guide covers how to fork and make it yours.
 
-## 1. Rename your agent
+## 1. Rename your institution
 
 ### Branding metadata
 
@@ -12,12 +12,12 @@ Edit [`shared/agent.ts`](../shared/agent.ts):
 
 ```typescript
 export const agent = {
-  name: "My Agent",
-  slug: "my-agent",
-  tagline: "Your personal AI assistant",
-  description: "Remembers your context across conversations and channels.",
+  name: "My Institution",
+  slug: "my-institution",
+  tagline: "An executable institution",
+  description: "Opens processes, delegates work, records acts, and learns procedures.",
   avatar: {
-    icon: "i-lucide-bot", // or any Lucide icon
+    icon: "i-lucide-building-2", // or any Lucide icon
   },
 } as const;
 ```
@@ -36,11 +36,9 @@ Use your own design files when ready — keep them in `public/` and update `site
 
 This name appears in the navbar, settings, and integration cards.
 
-### Persona and behavior
+### Institutional instructions
 
-Edit [`agent/lib/base-instructions.ts`](../agent/lib/base-instructions.ts) — system prompt, tone, tool usage rules, memory behavior.
-
-Search the codebase for `V` to update remaining UI copy in Vue components.
+Edit [`agent/lib/base-instructions.ts`](../agent/lib/base-instructions.ts) — institutional identity, tone, tool usage rules, process/act/checkpoint behavior.
 
 ### Package metadata
 
@@ -56,6 +54,8 @@ export default defineAgent({
   // ...
 });
 ```
+
+Subagent models are configured separately in `agent/subagents/<id>/agent.ts`.
 
 See Eve docs for supported models and provider options.
 
@@ -74,32 +74,54 @@ If you add or rename categories, also update:
 
 Each category stores **one prose block**. Saves replace the entire block, not partial deltas.
 
+Memory is user context (personal preferences), not institutional records. Process acts and history live in the `process_acts` table.
+
 ## 4. Add a tool
 
 1. Create `agent/tools/my-tool.ts` using Eve's `defineTool`
-2. Register it in Eve's tool discovery (auto-loaded from `agent/tools/` by convention — verify in Eve docs)
+2. Eve auto-discovers tools from `agent/tools/` — no registration needed
 3. Add a UI component in `app/components/chat/tool/` if the tool needs custom rendering
 4. Wire the component in [`app/components/chat/message/MessageContentEve.vue`](../app/components/chat/message/MessageContentEve.vue)
 
-See existing tools: [`agent/tools/weather.ts`](../agent/tools/weather.ts), [`agent/tools/save_memory.ts`](../agent/tools/save_memory.ts).
+See existing institutional tools: [`agent/tools/open_process.ts`](../agent/tools/open_process.ts), [`agent/tools/admit_process_act.ts`](../agent/tools/admit_process_act.ts), [`agent/tools/save_memory.ts`](../agent/tools/save_memory.ts).
 
-## 5. Add a skill
+## 5. Add a Skill
 
-Skills are markdown files in [`agent/skills/`](../agent/skills/). See [`daily-summary.md`](../agent/skills/daily-summary.md) for an example. Reference skills from home quick actions in [`app/pages/index.vue`](../app/pages/index.vue).
+Skills are markdown files with YAML frontmatter in [`agent/skills/<name>/SKILL.md`](../agent/skills/). Eve auto-discovers them.
 
-## 6. Integrations
+```markdown
+---
+description: One-line description of when to use this Skill.
+---
+
+Use when [trigger condition].
+
+Steps:
+1. [first step]
+2. [second step]
+...
+
+Rules:
+- [constraints]
+```
+
+See existing skills: [`problem-intake`](../agent/skills/problem-intake/SKILL.md), [`exploratory-process`](../agent/skills/exploratory-process/SKILL.md), [`checkpoint-review`](../agent/skills/checkpoint-review/SKILL.md), [`skill-promotion`](../agent/skills/skill-promotion/SKILL.md).
+
+## 6. Add a subagent (employee role)
+
+1. Create `agent/subagents/<role>/agent.ts` with `defineAgent`
+2. Add `agent/subagents/<role>/instructions.md` with role-specific instructions
+3. Eve auto-discovers subagents from `agent/subagents/`
+
+See existing subagents: [`operator`](../agent/subagents/operator/), [`reviewer`](../agent/subagents/reviewer/), [`process-designer`](../agent/subagents/process-designer/).
+
+## 7. Integrations
 
 ### GitHub
 
 Uses Vercel Connect OAuth and [@github-tools/sdk/eve](https://github-tools.com/frameworks/eve). Connector UID: [`shared/connect.ts`](../shared/connect.ts) (`GITHUB_CONNECTOR`), registry: [`server/connectors.ts`](../server/connectors.ts), tools: [`agent/tools/github.ts`](../agent/tools/github.ts).
 
-1. Create a GitHub connector in Vercel Connect:
-
-   ```bash
-   vercel connect create github --name personal-agent
-   vercel connect attach github/personal-agent
-   ```
-
+1. Create a GitHub connector in Vercel Connect
 2. Update `GITHUB_CONNECTOR` in [`shared/connect.ts`](../shared/connect.ts) if it differs from `vercel connect list`
 3. Open **Settings → Integrations** and connect
 4. Ask about repos, PRs, or issues in chat
@@ -128,30 +150,24 @@ Slack linking uses the internal API — `INTERNAL_API_SECRET` must be set.
 
 ### Sendblue (iMessage)
 
-Reach the agent over iMessage via [Sendblue](https://chat-sdk.dev/adapters/vendor-official/sendblue). Channel logic: [`agent/channels/sendblue.ts`](../agent/channels/sendblue.ts).
+Reach the institution over iMessage via [Sendblue](https://chat-sdk.dev/adapters/vendor-official/sendblue). Channel logic: [`agent/channels/sendblue.ts`](../agent/channels/sendblue.ts).
 
-1. Create a Sendblue account and copy API credentials + assigned number from the [dashboard](https://dashboard.sendblue.com) (or `@sendblue/cli`: `sendblue setup`, `sendblue show-keys`, `sendblue lines`)
+1. Create a Sendblue account and copy API credentials + assigned number from the [dashboard](https://dashboard.sendblue.com)
 2. Set `SENDBLUE_*` env vars on the **eve** service — see [Environment](./ENVIRONMENT.md#sendblue-imessage-optional)
 3. Point the Sendblue receive webhook at `https://<your-domain>/_eve_internal/eve/eve/v1/sendblue/webhook`
 4. Users add their E.164 phone number in **Settings → Profile**, then message the Sendblue number from that phone
 
 Phone linking uses the internal API (`GET /api/internal/phone/link`) — `INTERNAL_API_SECRET` must be set.
 
-Tool approvals (`save_memory`) and OAuth prompts are delivered as plain-text iMessage with a link to the web chat — there is no button UI on iMessage.
-
-### Phone number (profile)
-
-Users add an E.164 number on **Profile**. Required for Sendblue/iMessage auth — the inbound sender number must match the linked profile phone.
-
-## 7. Theme the UI
+## 8. Theme the UI
 
 - Global styles: [`app/assets/css/main.css`](../app/assets/css/main.css)
 - Nuxt UI config: [`app/app.config.ts`](../app/app.config.ts)
 - Layout and navigation: [`app/layouts/default.vue`](../app/layouts/default.vue), [`app/components/Navbar.vue`](../app/components/Navbar.vue)
 
-## 8. Deploy your fork
+## 9. Deploy your fork
 
-See [Deploy on Vercel](../README.md#deploy-on-vercel) in the README. Remember:
+See [Quick Start](../README.md#quick-start) in the README. Remember:
 
 - Dual services: `web` + `eve` ([`vercel.json`](../vercel.json))
 - Same env vars on both services

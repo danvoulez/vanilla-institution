@@ -15,8 +15,13 @@ export default defineNuxtConfig({
     "/": { ssr: true, headers: privateNoStore },
     "/chat/**": { ssr: true, headers: privateNoStore },
     "/settings/**": { ssr: true, headers: privateNoStore },
+    "/processes": { ssr: true, headers: privateNoStore },
+    "/processes/**": { ssr: true, headers: privateNoStore },
+    "/skills": { ssr: true, headers: privateNoStore },
+    "/skills/**": { ssr: true, headers: privateNoStore },
     "/api/auth/**": { headers: noStore },
     "/api/internal/**": { headers: noStore },
+    "/api/process-acts/**": { headers: privateNoStore },
     "/api/profile": { headers: privateNoStore },
     "/api/profile/**": { headers: privateNoStore },
     "/api/threads": { headers: privateNoStore },
@@ -26,6 +31,12 @@ export default defineNuxtConfig({
     "/api/connectors": { headers: privateNoStore },
     "/api/slack/**": { headers: privateNoStore },
     "/api/integrations/**": { headers: privateNoStore },
+    "/api/processes": { headers: privateNoStore },
+    "/api/processes/**": { headers: privateNoStore },
+    "/api/cards/**": { headers: privateNoStore },
+    "/api/employee-runs/**": { headers: privateNoStore },
+    "/api/skill-candidates": { headers: privateNoStore },
+    "/api/skill-candidates/**": { headers: privateNoStore },
     "/_eve_internal/**": { headers: noStore },
   },
   nitro: {
@@ -38,7 +49,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: "en" },
-      title: "V",
+      title: "Institution",
       titleTemplate: "%s",
       charset: "utf-8",
       viewport: "width=device-width, initial-scale=1",
@@ -46,7 +57,7 @@ export default defineNuxtConfig({
         {
           name: "description",
           content:
-            "Your personal AI agent. Chat on the web, Slack, or iMessage — query Linear and pick up where you left off.",
+            "A vanilla executable institution baseline powered by Eve. Opens processes, delegates work, records acts, and learns procedures.",
         },
         { name: "theme-color", content: "#1b1718" },
         { name: "color-scheme", content: "light dark" },

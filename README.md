@@ -1,48 +1,51 @@
-<img src="./public/banner.png" width="100%" alt="Personal Agent Template" />
+# Vanilla Institution Template
 
-# Personal Agent Template
+A generic executable institution baseline built on Eve and Nuxt. Not a personal assistant. Not a chatbot. An institution that opens processes, delegates work to temporary employees, records append-only acts, and learns reusable procedures (Skills).
 
-[![CI](https://img.shields.io/github/actions/workflow/status/vercel-labs/personal-agent-template/ci.yml?branch=main&color=black)](https://github.com/vercel-labs/personal-agent-template/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/vercel-labs/personal-agent-template?color=black)](https://github.com/vercel-labs/personal-agent-template/blob/main/LICENSE)
-[![Vercel](https://img.shields.io/badge/Vercel-black?logo=vercel&logoColor=white)](https://vercel.com)
+## What this is
 
-**Template.** Fork it, customize it, and deploy your own personal agent.
+This template implements the **Eve Institution Trilogy** pattern:
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template&env=BETTER_AUTH_SECRET,BETTER_AUTH_URL,INTERNAL_API_SECRET&envDescription=BETTER_AUTH_SECRET%3A%20run%20openssl%20rand%20-base64%2032%20%7C%20BETTER_AUTH_URL%3A%20your%20production%20URL%20%7C%20INTERNAL_API_SECRET%3A%20shared%20secret%20for%20web%20%2B%20eve&envLink=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template%2Fblob%2Fmain%2Fdocs%2FENVIRONMENT.md&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22tursocloud%22%2C%22productSlug%22%3A%22database%22%2C%22protocol%22%3A%22storage%22%7D%5D&project-name=personal-agent&repository-name=personal-agent)
+- **Processes** — durable records of work on a problem. Exploratory (no Skill exists yet) or typed (pins an existing Skill).
+- **Acts** — append-only, hash-chained canonical events. Findings, evidence, decisions, status changes. Chat text is not admitted truth.
+- **Cards** — human-readable projections of process state. Show the problem, mode, responsible, next action, and checkpoint history.
+- **Checkpoints** — attributable attestations at consequential handoffs. Accept, return, reject, or escalate.
+- **Employees** — temporary Eve subagents (operator, reviewer, process-designer) delegated bounded work.
+- **Skills** — reusable procedures. A successful exploratory path may be proposed as a Skill candidate, reviewed, and published for future typed processes.
 
-Open source personal agent template. Web chat, Slack, iMessage, GitHub, Linear, and long-term memory — one codebase, durable sessions, user-approved memory saves.
+> The AI proposes. The person judges. The institution admits. The process proves.
 
 ## Features
 
-### Web Chat — Threads That Persist
+### Web Chat — Institutional Interface
 
-Chat with your agent in the browser. Threads resume across sessions, tool calls render in real time, and `save_memory` proposals require explicit approval before anything is stored.
+Chat with the institution in the browser. Threads persist across sessions. Tool calls render in real time. `save_memory` proposals require explicit approval.
 
-### Slack — Same Agent, Different Surface
+### Processes UI
 
-DMs and @mentions on Slack. Link your Slack account to your web profile so memory and context follow you across channels.
+Dedicated pages for browsing processes (`/processes`), viewing process detail with act timeline and cards (`/processes/[id]`), and reviewing Skill candidates (`/skills`).
 
-### iMessage — Text Your Agent
+### Slack — Same Institution, Different Surface
 
-Reach V over iMessage via [Sendblue](https://chat-sdk.dev/adapters/vendor-official/sendblue). Add your phone number in **Profile**, then message the Sendblue line — same memory and context as web and Slack.
+DMs and @mentions on Slack. Link your Slack account to your web profile so context follows you across channels.
+
+### iMessage — Text the Institution
+
+Reach the institution over iMessage via [Sendblue](https://chat-sdk.dev/adapters/vendor-official/sendblue). Add your phone number in **Profile**, then message the Sendblue line.
 
 ### GitHub — Repos, PRs, and CI
 
-Connect GitHub via Vercel Connect. Ask about repositories, pull requests, issues, and workflows — the agent uses [@github-tools/sdk](https://github-tools.com/frameworks/eve) tools with durable approval on writes.
+Connect GitHub via Vercel Connect. Ask about repositories, pull requests, issues, and workflows.
 
 ### Linear — Issues On Demand
 
-Connect Linear via Vercel Connect MCP. Ask about issues, projects, and cycles — the agent queries Linear tools, never guesses from memory.
+Connect Linear via Vercel Connect MCP. Ask about issues, projects, and cycles.
 
-### Long-Term Memory — Import and Grow
+### Long-Term Memory — User Context
 
-Raycast-style import from ChatGPT or other assistants. Five fixed categories, one prose block each. Edit, delete, or let the agent propose updates via `save_memory`.
+Raycast-style import from ChatGPT or other assistants. Five fixed categories, one prose block each. Edit, delete, or let the institution propose updates via `save_memory`.
 
-### Daily Summary — On Demand
-
-Morning briefing skill: active focus from memory, assigned Linear issues, and a suggested next action. Trigger from the home quick action or ask in chat.
-
-## [Architecture](./docs/ARCHITECTURE.md)
+## Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -50,12 +53,13 @@ Morning briefing skill: active focus from memory, assigned Linear issues, and a 
 └───────────────────────────────┬─────────────────────────────────┘
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│              Eve agent (channels, tools, skills)                 │
+│              Eve institution (channels, tools, skills, subagents) │
 └───────────────────────────────┬─────────────────────────────────┘
                                 │ /api/internal/* (Bearer auth)
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │         Nuxt (UI + Nitro API + Better Auth + SQLite)           │
+│         Processes · Acts · Cards · Employee Runs · Skills        │
 └───────────────────────────────┬─────────────────────────────────┘
                                 ▼
                       Vercel Connect (Linear, Slack)
@@ -65,17 +69,13 @@ On Vercel, two services deploy from [`vercel.json`](vercel.json): `web` (Nuxt) a
 
 ## Quick Start
 
-### Deploy to Vercel
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template&env=BETTER_AUTH_SECRET,BETTER_AUTH_URL,INTERNAL_API_SECRET&envDescription=BETTER_AUTH_SECRET%3A%20run%20openssl%20rand%20-base64%2032%20%7C%20BETTER_AUTH_URL%3A%20your%20production%20URL%20%7C%20INTERNAL_API_SECRET%3A%20shared%20secret%20for%20web%20%2B%20eve&envLink=https%3A%2F%2Fgithub.com%2Fvercel-labs%2Fpersonal-agent-template%2Fblob%2Fmain%2Fdocs%2FENVIRONMENT.md&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22tursocloud%22%2C%22productSlug%22%3A%22database%22%2C%22protocol%22%3A%22storage%22%7D%5D&project-name=personal-agent&repository-name=personal-agent)
-
 ### Self-hosting
 
 **Requirements:** Node.js 24+, pnpm
 
 ```bash
-git clone https://github.com/vercel-labs/personal-agent-template.git
-cd personal-agent-template
+git clone <your-fork>
+cd vanilla-institution-template
 
 pnpm install
 cp .env.example .env
@@ -83,7 +83,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), create an account, and start chatting.
+Open [http://localhost:3000](http://localhost:3000), create an account, and start a conversation.
 
 **Required environment variables:**
 
@@ -101,37 +101,48 @@ Fresh local database:
 rm -rf .data/db && pnpm db:migrate
 ```
 
+## Institutional Concepts
+
+### Process
+
+A process begins with a need, problem, or question. Every process is either:
+- **Exploratory** — no adequate published Skill exists; the institution investigates and discovers a path.
+- **Typed** — pins an existing published Skill; applies accumulated institutional competence.
+
+### Act
+
+Acts are the canonical institutional record. They are append-only and hash-chained. Corrections append new acts; they do not erase the earlier record. Use `admit_process_act` to record findings, evidence, decisions, and status changes.
+
+### Card
+
+A card is a projection of process state — a human-readable work interface showing the problem, mode, responsible, next action, and checkpoint history. Cards may change as the process advances. The act history remains append-only.
+
+### Checkpoint
+
+A checkpoint is an attributable attestation at a consequential handoff. Decisions: submitted, accepted, returned, rejected, or escalated. Use `record_checkpoint` to record them.
+
+### Employee
+
+Employees are temporary Eve subagents delegated bounded work:
+- **operator** — performs bounded work and returns structured output
+- **reviewer** — judges submitted work at checkpoints
+- **process-designer** — converts successful exploratory paths into Skill candidates
+
+### Skill
+
+Skills are the institution's reusable procedures — known process types. Eve loads them on demand. A successful exploratory path may be proposed as a Skill candidate via `propose_skill_candidate`. After review and approval, it becomes a published Skill that future typed processes can pin.
+
 ## Customization
 
-Personal Agent Template ships with **V** as the example persona. See the [Customization Guide](./docs/CUSTOMIZATION.md) for how to:
+See the [Customization Guide](./docs/CUSTOMIZATION.md) for how to:
 
-- Rename your agent (name, slug, persona)
+- Rename your institution (name, branding)
 - Change the AI model
-- Add tools and skills
+- Add tools, skills, and subagents
 - Configure Slack, iMessage, and Linear integrations
+- Add new process types and Skills
 - Theme the UI
 - Deploy your fork
-
-## Memory
-
-Long-term memory is injected into every Eve session for authenticated users (web, linked Slack, and iMessage).
-
-1. Open **Profile → Import Memory**
-2. Copy the export prompt into ChatGPT, Claude, etc.
-3. Paste the response → **Add to Memory**
-4. Start a **new chat** so the agent picks up the latest context
-
-V can also propose facts via **`save_memory`** — approve or skip in chat. Edit or delete entries on **Profile → Memory**.
-
-## How It Works
-
-> For the full technical deep-dive, see [Architecture](./docs/ARCHITECTURE.md).
-
-1. **Auth**: Users sign in via Better Auth (email/password)
-2. **Session start**: Eve fetches profile + memory and injects into agent instructions
-3. **Chat**: Web UI streams through Eve; Slack events hit the slack channel; iMessage via Sendblue
-4. **Tools**: Agent calls weather, save_memory, Linear MCP as needed
-5. **Internal API**: Agent reads/writes memory, Slack links, and phone links via authenticated Nitro routes
 
 ## Development
 
@@ -154,10 +165,6 @@ See [AGENTS.md](./AGENTS.md) for notes aimed at AI coding assistants.
 - [Better Auth](https://www.better-auth.com) — Authentication
 - [Drizzle ORM](https://orm.drizzle.team) — Type-safe database queries
 - [Vercel Connect](https://vercel.com/docs/connect) — Linear and Slack integrations
-
-## Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to get involved.
 
 ## License
 

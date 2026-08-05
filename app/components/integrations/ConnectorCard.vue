@@ -193,7 +193,7 @@ const statusDotClass = computed(() => {
     <UModal
       v-model:open="showRevokeModal"
       :title="`Disconnect ${connector.name}?`"
-      description="V will lose access until you connect again."
+      description="The institution will lose access until you connect again."
     >
       <template #footer>
         <UButton

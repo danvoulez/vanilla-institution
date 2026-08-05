@@ -8,9 +8,10 @@ const IMESSAGE_INSTRUCTIONS = `
 # iMessage (Sendblue)
 
 - This conversation is over iMessage. There is no browser UI for tool approvals in this thread.
-- Answer the user's question directly. Use Linear, weather, and other tools when relevant.
+- Answer the user's question directly. Use tools when relevant.
 - Do **not** call \`save_memory\` unless the user explicitly asks you to remember or save something.
-- If they want to update long-term memory, tell them to edit **Settings → Profile** on the web app.`;
+- If they want to update long-term memory, tell them to edit **Settings → Profile** on the web app.
+- If they want to open or check a process, tell them to use the web app for full card and timeline views.`;
 
 function instructionsForChannel(kind: string | undefined, base: string) {
   if (kind === "sendblue") {

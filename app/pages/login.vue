@@ -17,11 +17,11 @@ const error = ref("");
 const loading = ref(false);
 
 const highlights = [
-  { icon: "i-lucide-message-square", label: "Web chat" },
-  { icon: "i-lucide-smartphone", label: "iMessage" },
-  { icon: "i-simple-icons-slack", label: "Slack" },
-  { icon: "i-simple-icons-linear", label: "Linear" },
-  { icon: "i-lucide-brain", label: "Long-term memory" },
+  { icon: "i-lucide-layers", label: "Append-only processes" },
+  { icon: "i-lucide-users", label: "Responsible handoffs" },
+  { icon: "i-lucide-layout-grid", label: "Work cards" },
+  { icon: "i-lucide-graduation-cap", label: "Skill library" },
+  { icon: "i-lucide-shield-check", label: "Checkpoint attestations" },
 ];
 
 const redirectTo = computed(() => {
@@ -173,10 +173,10 @@ async function handleSubmit() {
         <div class="max-w-md space-y-5">
           <div class="space-y-3">
             <h1 class="text-3xl font-semibold tracking-tight text-highlighted sm:text-4xl">
-              V
+              Institution
             </h1>
             <p class="text-sm leading-relaxed text-muted sm:text-base">
-              A durable AI assistant with long-term memory. Chat on the web, Slack, or iMessage — query Linear and pick up where you left off.
+              A vanilla executable institution baseline powered by Eve. Opens processes, delegates work to responsibles, records append-only acts, and learns procedures as Skills.
             </p>
           </div>
 

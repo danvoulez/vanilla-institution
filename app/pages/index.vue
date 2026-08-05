@@ -23,30 +23,26 @@ function onSubmit() {
   createChat(input.value);
 }
 
-function summarizeDay() {
-  void startChat("Summarize my day using the daily-summary skill.");
-}
-
 const quickChats = [
   {
-    label: "Who are you?",
-    icon: "i-lucide-user-round",
-    action: () => createChat("Who are you?"),
+    label: "What is this institution?",
+    icon: "i-lucide-building-2",
+    action: () => createChat("What is this institution?"),
   },
   {
-    label: "What can you help me with?",
-    icon: "i-lucide-message-circle-question",
-    action: () => createChat("What can you help me with?"),
+    label: "Open a process",
+    icon: "i-lucide-layers",
+    action: () => createChat("I have a problem I need to investigate."),
   },
   {
-    label: "What is the weather in Paris?",
-    icon: "i-lucide-sun",
-    action: () => createChat("What is the weather in Paris?"),
+    label: "What processes are running?",
+    icon: "i-lucide-activity",
+    action: () => createChat("What processes are currently running?"),
   },
   {
-    label: "Summarize my day",
-    icon: "i-lucide-calendar-days",
-    action: summarizeDay,
+    label: "What Skills exist?",
+    icon: "i-lucide-graduation-cap",
+    action: () => createChat("What Skills are published?"),
   },
 ];
 </script>
@@ -69,7 +65,7 @@ const quickChats = [
               {{ greeting }}
             </h1>
             <p class="text-sm text-muted sm:text-base">
-              V — your personal agent
+              Institution — executable institution baseline
             </p>
           </div>
 

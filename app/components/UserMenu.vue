@@ -13,6 +13,18 @@ const displayName = computed(
 const items = computed<DropdownMenuItem[][]>(() => [
   [
     {
+      label: "Processes",
+      icon: "i-lucide-layers",
+      to: "/processes",
+    },
+    {
+      label: "Skills",
+      icon: "i-lucide-graduation-cap",
+      to: "/skills",
+    },
+  ],
+  [
+    {
       label: "Settings",
       icon: "i-lucide-settings",
       to: "/settings/profile",
