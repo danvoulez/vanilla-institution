@@ -14,13 +14,54 @@ export const roleSchema = z.object({
   subagent: z.string().min(1),
 });
 
-export const capabilitySchema = z.object({
-  id: z.string().min(1),
-  kind: z.enum(["tool", "connection", "sandbox"]),
-  tool: z.string().optional(),
-  connection: z.string().optional(),
-  approval: z.enum(["none", "human", "policy"]).default("none"),
-});
+/**
+ * Which resolver decides whether a capability may run.
+ *
+ * Not a maturity ladder — `none` is not "more mature" than `human`. A payment
+ * over a threshold can require a person forever. The value names the resolver;
+ * the decision itself is a function of the call, evaluated before `execute`.
+ */
+export const approvalPolicySchema = z.enum(["none", "human", "policy"]).default("none");
+
+/**
+ * One capability a process type may exercise, discriminated by what backs it.
+ *
+ * The union is what makes a capability checkable against the runtime's authored
+ * surface: a `tool` resolves against `tools.authored`, a `dynamic` against
+ * `tools.dynamic[].slug`, a `connection` against `connections[]`. The previous
+ * flat shape allowed a `tool` capability with no `tool` field, and a capability
+ * carrying both `tool` and `connection` at once — states that validated cleanly
+ * and could never be resolved.
+ *
+ * `dynamic` exists because a resolver is not a tool. It produces tools per
+ * session from the caller and the session's data, so a capability backed by one
+ * names the resolver and is only concrete once the session resolves it.
+ */
+export const capabilitySchema = z.discriminatedUnion("kind", [
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal("tool"),
+    tool: z.string().min(1),
+    approval: approvalPolicySchema,
+  }).strict(),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal("dynamic"),
+    resolver: z.string().min(1),
+    approval: approvalPolicySchema,
+  }).strict(),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal("connection"),
+    connection: z.string().min(1),
+    approval: approvalPolicySchema,
+  }).strict(),
+  z.object({
+    id: z.string().min(1),
+    kind: z.literal("sandbox"),
+    approval: approvalPolicySchema,
+  }).strict(),
+]);
 
 export const cardProjectionSchema = z.object({
   title: z.string().min(1),
